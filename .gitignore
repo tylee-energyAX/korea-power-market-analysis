@@ -1,0 +1,19 @@
+# local env / credentials (none are needed; keep them out of git if ever added)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# deploy tool state
+.vercel/

@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Korea Power Market Analysis · 전력시장 분석 대시보드</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link href="design-system/theme.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script src="dashboard_data.js"></script>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--canvas);color:var(--ink);font-family:var(--font-sans);-webkit-font-smoothing:antialiased}
+  ::selection{background:var(--selection)}
+  .mono{font-family:var(--font-mono)}
+
+  /* ---------- top bar ---------- */
+  .topbar{position:sticky;top:0;z-index:30;background:rgba(244,246,245,.92);backdrop-filter:blur(8px);
+          border-bottom:1px solid var(--border)}
+  .topbar-in{max-width:1220px;margin:0 auto;padding:16px 32px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+  .brand .eyebrow{font:600 11px/1 var(--font-mono);color:var(--primary-500);letter-spacing:.05em}
+  .brand .name{font:800 22px/1.1 var(--font-sans);letter-spacing:-.02em;color:var(--ink-strong);margin-top:4px}
+  .brand .sub{font:500 12px/1 var(--font-sans);color:var(--gray-700);margin-top:4px}
+  .spacer{flex:1}
+  .filter{display:flex;align-items:center;gap:8px}
+  .filter label{font:600 12px var(--font-sans);color:var(--gray-700)}
+  select{font:600 14px var(--font-sans);padding:9px 12px;border-radius:var(--radius-md);
+         border:1.5px solid var(--border);background:var(--surface);color:var(--ink-strong);cursor:pointer;outline:none}
+  select:focus{border-color:var(--primary-500);box-shadow:0 0 0 3px var(--primary-50)}
+  .status{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .badge{font:600 11px var(--font-sans);padding:5px 10px;border-radius:var(--radius-full);cursor:default}
+  .badge--ok{background:var(--primary-50);color:var(--primary-700)}
+  .badge--warn{background:#FDF3E3;color:#8A5A11}
+  .badge--info{background:#EAF2FA;color:#2E6DA4}
+  .badge--muted{background:var(--gray-100);color:var(--gray-700)}
+  .badge.clickable{cursor:pointer;text-decoration:underline dotted}
+
+  /* ---------- progress rail ---------- */
+  .rail{max-width:1220px;margin:14px auto 0;padding:0 32px;display:flex;align-items:center;gap:14px}
+  .dots{display:flex;gap:8px}
+  .dot{width:26px;height:6px;border-radius:99px;background:var(--gray-200);cursor:pointer;transition:.25s}
+  .dot.on{background:var(--primary-500)}
+  .dot.done{background:var(--primary-300)}
+  .hint{font:500 12px var(--font-sans);color:var(--gray-500)}
+  .hint kbd{font:600 11px var(--font-mono);background:var(--surface);border:1px solid var(--border);
+            border-bottom-width:2px;border-radius:6px;padding:2px 7px;margin:0 1px}
+
+  /* ---------- page / steps ---------- */
+  .page{max-width:1220px;margin:0 auto;padding:8px 32px 120px}
+  .step{opacity:0;transform:translateY(18px);transition:opacity .5s ease,transform .5s ease;
+        margin-top:28px;display:none}
+  .step.show{opacity:1;transform:none;display:block}
+  .step-head{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
+  .step-no{font:700 12px var(--font-mono);color:var(--gray-500);letter-spacing:.06em}
+  .step-title{font:700 var(--text-h2-size) var(--font-sans);color:var(--ink-strong)}
+  .step-desc{font:400 13px var(--font-sans);color:var(--gray-700)}
+
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-xl);padding:22px}
+  .chart{width:100%;height:460px}
+  .chart.tall{height:500px}
+  .foot{font:400 12px/1.6 var(--font-sans);color:var(--gray-500);margin-top:12px}
+  .foot b{color:var(--gray-700)}
+
+  /* ---------- highlight cards ---------- */
+  .hl-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  .hl-card{border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;background:var(--surface)}
+  .hl-card .k{font:600 12px var(--font-sans);color:var(--gray-500);margin-bottom:12px}
+  .hl-row{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-top:1px solid var(--border-soft)}
+  .hl-row:first-of-type{border-top:none}
+  .hl-lab{font:600 12px var(--font-sans)}
+  .hl-lab.max{color:var(--error)} .hl-lab.min{color:var(--secondary-500)}
+  .hl-val{font:800 20px var(--font-mono);color:var(--ink-strong)}
+  .hl-val .u{font:600 11px var(--font-sans);color:var(--gray-500)}
+  .hl-date{font:500 11px var(--font-mono);color:var(--gray-500);display:block;text-align:right;margin-top:2px}
+
+  /* ---------- detail sub-steps ---------- */
+  .subtabs{display:flex;gap:8px;margin-bottom:14px}
+  .subtab{font:600 13px var(--font-sans);padding:8px 16px;border-radius:var(--radius-md);
+          border:1.5px solid var(--border);background:var(--surface);color:var(--gray-700);cursor:pointer;transition:.2s}
+  .subtab.on{border-color:var(--primary-500);background:var(--primary-50);color:var(--primary-700)}
+  .subtab .n{font:600 10px var(--font-mono);opacity:.7;margin-right:5px}
+  .d-grid{display:grid;grid-template-columns:1.7fr 1fr;gap:16px}
+  .wk-cards{display:flex;flex-direction:column;gap:12px;justify-content:center}
+  .wk-card{border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px}
+  .wk-card.wd{background:var(--primary-50);border-color:var(--primary-100)}
+  .wk-card .k{font:600 12px var(--font-sans);color:var(--gray-500)}
+  .wk-card .v{font:800 22px var(--font-mono);color:var(--ink-strong);margin-top:6px}
+  .wk-card .v .u{font:600 11px var(--font-sans);color:var(--gray-500)}
+  .wk-card .d{font:500 11px var(--font-sans);color:var(--gray-700);margin-top:4px}
+
+  /* ---------- data-status drawer ---------- */
+  .drawer-bg{position:fixed;inset:0;background:rgba(18,38,27,.35);z-index:40;display:none}
+  .drawer-bg.open{display:block}
+  .drawer{position:fixed;top:0;right:0;height:100%;width:min(460px,92vw);background:var(--surface);
+          z-index:41;box-shadow:-8px 0 30px rgba(0,0,0,.12);transform:translateX(100%);transition:.3s;overflow:auto}
+  .drawer.open{transform:none}
+  .drawer-in{padding:26px}
+  .drawer h3{font:700 18px var(--font-sans);color:var(--ink-strong);margin:0 0 4px}
+  .drawer .close{float:right;cursor:pointer;font:600 13px var(--font-sans);color:var(--gray-500)}
+  .drawer h4{font:600 12px var(--font-mono);color:var(--gray-500);letter-spacing:.05em;margin:22px 0 8px}
+  .kv{display:flex;justify-content:space-between;gap:10px;font:500 12px var(--font-sans);color:var(--ink);padding:5px 0;border-bottom:1px solid var(--border-soft)}
+  .kv .mono{color:var(--gray-700)}
+  .notes li{font:400 12px/1.65 var(--font-sans);color:var(--gray-700);margin-bottom:7px}
+</style>
+</head>
+<body>
+
+<!-- ================= TOP BAR ================= -->
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <div class="eyebrow">KOREA POWER MARKET ANALYSIS</div>
+      <div class="name">전력시장 패턴 분석</div>
+      <div class="sub">SMP · 전국 전력수요 · 연도/계절/요일 패턴</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="filter">
+      <label for="yearSel">연도</label>
+      <select id="yearSel"></select>
+    </div>
+    <div class="status" id="statusBadges"></div>
+  </div>
+  <div class="rail">
+    <div class="dots" id="dots"></div>
+    <div class="hint"><kbd>→</kbd><kbd>←</kbd> 방향키로 단계 이동 · 상세분석은 내부에서 연도→계절→요일로 전환</div>
+  </div>
+</div>
+
+<!-- ================= PAGE ================= -->
+<div class="page">
+
+  <!-- STEP 1 · 하이라이트 -->
+  <section class="step" id="step-hl">
+    <div class="step-head">
+      <span class="step-no">01</span>
+      <span class="step-title">자주 놓치는 패턴 · 최고/최저 발생 시점</span>
+      <span class="step-desc">전체 기간(2023~2025) 기준 · KST</span>
+    </div>
+    <div class="hl-grid" id="hlGrid"></div>
+    <div class="foot">최고/최저는 시간단위 공표값에서 추출한 실제 발생 시각입니다(시각은 구간 끝 기준: 14:00 = 13:00~14:00).</div>
+  </section>
+
+  <!-- STEP 2 · 메인 차트 A -->
+  <section class="step" id="step-a">
+    <div class="step-head">
+      <span class="step-no">02</span>
+      <span class="step-title">메인 차트 · 전국 전력수요 + SMP</span>
+      <span class="step-desc">선택 연도의 월별 추이 · 이중 y축</span>
+    </div>
+    <div class="panel">
+      <div id="chartA" class="chart tall"></div>
+      <div class="foot" id="footA"></div>
+    </div>
+  </section>
+
+
+  <!-- STEP 3 · 상세분석 -->
+  <section class="step" id="step-detail">
+    <div class="step-head">
+      <span class="step-no">03</span>
+      <span class="step-title">상세 분석 · 연도별 / 계절별 / 요일별 추이</span>
+      <span class="step-desc">→키로 서브스텝 전환</span>
+    </div>
+    <div class="subtabs" id="subtabs">
+      <div class="subtab" data-i="0"><span class="n">3-1</span>연도별</div>
+      <div class="subtab" data-i="1"><span class="n">3-2</span>계절별</div>
+      <div class="subtab" data-i="2"><span class="n">3-3</span>요일별 · 평일/휴일</div>
+    </div>
+    <div class="d-grid">
+      <div class="panel"><div id="chartD" class="chart"></div><div class="foot" id="footD"></div></div>
+      <div class="wk-cards" id="dSide"></div>
+    </div>
+  </section>
+
+</div>
+
+<!-- ================= DATA STATUS DRAWER ================= -->
+<div class="drawer-bg" id="drawerBg"></div>
+<div class="drawer" id="drawer"><div class="drawer-in">
+  <span class="close" id="drawerClose">닫기 ✕</span>
+  <h3>데이터 상태 · 원칙</h3>
+  <div class="foot" style="margin-top:2px">공개 원본에서 내려받은 데이터의 범위와 처리 원칙입니다.</div>
+  <h4>데이터 기간</h4><div id="ranges"></div>
+  <h4>단위</h4><div id="units"></div>
+  <h4>처리 원칙 / 주의</h4><ul class="notes" id="notes"></ul>
+</div></div>
+
+<script>
+(function(){
+  const D = window.DASHBOARD_DATA;
+  if(!D){document.body.innerHTML='<p style="padding:40px;font-family:sans-serif">dashboard_data.js 를 찾을 수 없습니다. build_data.py 를 먼저 실행하세요.</p>';return;}
+
+  // ---- theme.css 변수(읽어서 차트 색에 사용) ----
+  const css = getComputedStyle(document.documentElement);
+  const T = n => css.getPropertyValue(n).trim();
+  const C = {
+    demand:T('--primary-500'), partial:T('--gray-400'), smp:T('--accent-500'), ink:T('--ink-strong'),
+    smpMax:T('--error'), smpMin:T('--info'),
+    grid:T('--border'), axis:T('--gray-500'), err:T('--error'), info:T('--info')
+  };
+  const FONT='Pretendard, "IBM Plex Sans", sans-serif';
+
+  // ---- number helpers ----
+  const nf = new Intl.NumberFormat('ko-KR');
+  const comma = v => v==null? '—' : nf.format(Math.round(v));
+  const comma1 = v => v==null? '—' : nf.format(Math.round(v*10)/10);
+  const abbrM = v => v==null? '' : nf.format(Math.round(v/1e6*10)/10); // 백만 단위
+
+  // ================= STATUS BADGES + DRAWER =================
+  const m=D.meta;
+  document.getElementById('statusBadges').innerHTML =
+    `<span class="badge badge--ok">기간 ${m.years[0]} ~ ${m.years[m.years.length-1]}</span>`+
+    `<span class="badge badge--muted">공개 데이터 · KPX</span>`+
+    `<span class="badge badge--info clickable" id="openDrawer">데이터 상태 ▸</span>`;
+
+  const rangesEl=document.getElementById('ranges');
+  Object.entries(m.ranges).forEach(([k,v])=>{
+    rangesEl.innerHTML+=`<div class="kv"><span>${k}</span><span class="mono">${v[0]} ~ ${v[1]}</span></div>`;});
+  const unitsEl=document.getElementById('units');
+  const uName={demand:'전국 전력수요',smp:'SMP'};
+  Object.entries(m.units).forEach(([k,v])=>{
+    unitsEl.innerHTML+=`<div class="kv"><span>${uName[k]||k}</span><span class="mono">${v}</span></div>`;});
+  unitsEl.innerHTML+=`<div class="kv"><span>계절 정의</span><span class="mono" style="text-align:right;max-width:260px">${m.season_def}</span></div>`;
+  const notesEl=document.getElementById('notes');
+  m.notes.forEach(n=>{notesEl.innerHTML+=`<li>${n}</li>`;});
+
+  const drawer=document.getElementById('drawer'),drawerBg=document.getElementById('drawerBg');
+  const openD=()=>{drawer.classList.add('open');drawerBg.classList.add('open');};
+  const closeD=()=>{drawer.classList.remove('open');drawerBg.classList.remove('open');};
+  document.getElementById('openDrawer').onclick=openD;
+  document.getElementById('drawerClose').onclick=closeD;
+  drawerBg.onclick=closeD;
+
+
+  // ================= HIGHLIGHTS =================
+  (function(){
+    const h=D.highlights;
+    const card=(k,obj,extra)=>`
+      <div class="hl-card">
+        <div class="k">${k}</div>
+        <div class="hl-row"><div><span class="hl-lab max">▲ 최고</span></div>
+          <div style="text-align:right"><span class="hl-val">${comma1(obj.max.value)}<span class="u"> ${obj.unit}</span></span>
+          <span class="hl-date">${obj.max.datetime}</span></div></div>
+        <div class="hl-row"><div><span class="hl-lab min">▼ 최저${extra?'*':''}</span></div>
+          <div style="text-align:right"><span class="hl-val">${comma1(obj.min.value)}<span class="u"> ${obj.unit}</span></span>
+          <span class="hl-date">${obj.min.datetime}</span></div></div>
+      </div>`;
+    document.getElementById('hlGrid').innerHTML=
+      card('SMP (계통한계가격, 육지)',h.smp)+
+      card('전국 전력수요 (발전단)',h.demand);
+  })();
+
+  // ================= CHART A =================
+  const yearSel=document.getElementById('yearSel');
+  m.years.forEach(y=>{const o=document.createElement('option');o.value=y;o.textContent=y+'년';yearSel.appendChild(o);});
+  yearSel.value=m.default_year;
+  let chA=null;
+  const MONTH=['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+  function renderA(){
+    if(!chA) chA=echarts.init(document.getElementById('chartA'));
+    const y=yearSel.value, a=D.chartA[y];
+    const opt={
+      textStyle:{fontFamily:FONT},
+      grid:{left:70,right:70,top:64,bottom:48},
+      legend:{top:8,left:'center',textStyle:{fontFamily:FONT,fontSize:12,color:C.ink},itemGap:16},
+      tooltip:{trigger:'axis',backgroundColor:'#fff',borderColor:C.grid,textStyle:{color:C.ink,fontFamily:FONT,fontSize:12},
+        formatter:ps=>{let s=`<b>${y}년 ${ps[0].axisValue}</b>`;
+          ps.forEach(p=>{if(p.value==null)return;
+            const u=p.seriesName.includes('SMP')?'원/kWh':'MWh';
+            s+=`<br>${p.marker}${p.seriesName}: <b>${comma1(p.value)}</b> ${u}`;});return s;}},
+      xAxis:{type:'category',data:MONTH,axisLine:{lineStyle:{color:C.grid}},axisLabel:{color:C.axis,fontFamily:FONT}},
+      yAxis:[
+        {type:'value',name:'전국 전력수요 (백만 MWh)',nameTextStyle:{color:C.axis,fontFamily:FONT,fontSize:11,align:'left'},
+         axisLabel:{color:C.axis,fontFamily:'IBM Plex Mono',formatter:v=>abbrM(v)},splitLine:{lineStyle:{color:C.grid,type:'dashed'}}},
+        {type:'value',name:'SMP (원/kWh)',position:'right',nameTextStyle:{color:C.smp,fontFamily:FONT,fontSize:11,align:'right'},
+         axisLabel:{color:C.smp,fontFamily:'IBM Plex Mono'},splitLine:{show:false},axisLine:{show:true,lineStyle:{color:C.smp}}}
+      ],
+      series:[
+        {name:'전국 전력수요',type:'bar',yAxisIndex:0,data:a.demand,barWidth:'52%',itemStyle:{color:C.demand,borderRadius:[3,3,0,0]}},
+        {name:'SMP',type:'line',yAxisIndex:1,data:a.smp,smooth:true,symbol:'emptyCircle',symbolSize:6,lineStyle:{width:3,color:C.smp},itemStyle:{color:C.smp}}
+      ]
+    };
+    chA.setOption(opt,true);
+    // footnote
+    let f=`막대는 전국 전력수요의 월 <b>합계</b>(에너지, 발전단 MWh), 꺾은선은 SMP 월 <b>평균</b>(원/kWh). 좌축(수요, 백만 MWh)·우축(SMP) 이중 스케일. 데이터는 시간별 <b>실적</b>입니다(하루전 예측 아님).`;
+    if(a.last_month<12) f+=` <b>${y}년은 ${a.last_month}월까지</b> 데이터가 있으며, 마지막 달은 부분월(월 합계가 작게 보임)입니다.`;
+    document.getElementById('footA').innerHTML=f;
+  }
+  yearSel.onchange=renderA;
+
+
+  // ================= DETAIL (sub-steps) =================
+  let chD=null, detailSub=0;
+  const subtabs=[...document.querySelectorAll('.subtab')];
+  const dq=D.detail;
+  function baseAxes(nameL){return{
+    textStyle:{fontFamily:FONT},grid:{left:72,right:70,top:52,bottom:40},
+    legend:{top:8,left:'center',textStyle:{fontFamily:FONT,fontSize:12},itemGap:16},
+    tooltip:{trigger:'axis',backgroundColor:'#fff',borderColor:C.grid,textStyle:{color:C.ink,fontFamily:FONT,fontSize:12}},
+    xAxis:{type:'category',axisLine:{lineStyle:{color:C.grid}},axisLabel:{color:C.axis,fontFamily:FONT}},
+    yAxis:[
+      {type:'value',name:nameL,nameTextStyle:{color:C.axis,fontFamily:FONT,fontSize:11,align:'left'},
+       axisLabel:{color:C.axis,fontFamily:'IBM Plex Mono',formatter:v=>abbrM(v)},splitLine:{lineStyle:{color:C.grid,type:'dashed'}}},
+      {type:'value',name:'SMP (원/kWh)',position:'right',nameTextStyle:{color:C.smp,fontFamily:FONT,fontSize:11,align:'right'},
+       axisLabel:{color:C.smp,fontFamily:'IBM Plex Mono'},splitLine:{show:false},axisLine:{show:true,lineStyle:{color:C.smp}}}
+    ]};}
+  // SMP 최고·평균·최저 3선 (우축)
+  function smpTriad(min,avg,max){return[
+    {name:'SMP 최고',type:'line',yAxisIndex:1,data:max,smooth:true,symbol:'none',lineStyle:{width:1.5,type:'dashed',color:C.smpMax},itemStyle:{color:C.smpMax}},
+    {name:'SMP 평균',type:'line',yAxisIndex:1,data:avg,smooth:true,symbol:'circle',symbolSize:7,lineStyle:{width:3,color:C.smp},itemStyle:{color:C.smp}},
+    {name:'SMP 최저',type:'line',yAxisIndex:1,data:min,smooth:true,symbol:'none',lineStyle:{width:1.5,type:'dashed',color:C.smpMin},itemStyle:{color:C.smpMin}}
+  ];}
+
+  function renderDetail(){
+    if(!chD) chD=echarts.init(document.getElementById('chartD'));
+    subtabs.forEach(t=>t.classList.toggle('on',+t.dataset.i===detailSub));
+    const side=document.getElementById('dSide'); side.innerHTML='';
+    let opt, foot;
+    if(detailSub===0){ // 연도별 (연간 총합/평균)
+      const a=dq.annual;
+      opt=baseAxes('연간 전국 전력수요 (백만 MWh)');
+      opt.xAxis.data=a.years;
+      opt.tooltip.formatter=ps=>{const i=ps[0].dataIndex;let s=`<b>${a.years[i]}년${a.partial[i]?' (부분/전환기)':''}</b>`;
+        ps.forEach(p=>{const u=p.seriesName.includes('SMP')?'원/kWh':'MWh';
+          s+=`<br>${p.marker}${p.seriesName}: <b>${comma1(p.value)}</b> ${u}`;});return s;};
+      opt.series=[
+        {name:'전국 전력수요(연간합)',type:'bar',yAxisIndex:0,data:a.demand_total.map((v,i)=>a.partial[i]?{value:v,itemStyle:{color:C.partial}}:v),barWidth:'32%',itemStyle:{color:C.demand}},
+        ...smpTriad(a.smp_min,a.smp_avg,a.smp_max)
+      ];
+      foot=`연간 전력수요 <b>총합</b>(좌축)·SMP는 <b>최고/평균/최저</b>(우축). 회색 막대는 12개월이 다 차지 않은 부분 연도입니다(현재 데이터는 모두 완전 연도).`;
+    } else if(detailSub===1){ // 계절별
+      const s=dq.seasonal;
+      opt=baseAxes('시간당 평균 전력수요 (MWh/h)');
+      opt.yAxis[0].axisLabel.formatter=v=>comma(v);
+      opt.xAxis.data=s.labels.map(x=>x==='여름'?'여름(하계피크)':x==='겨울'?'겨울(동계피크)':x);
+      opt.tooltip.formatter=ps=>{let str=`<b>${ps[0].axisValue}</b>`;
+        ps.forEach(p=>{const u=p.seriesName.includes('SMP')?'원/kWh':'MWh/h';
+          str+=`<br>${p.marker}${p.seriesName}: <b>${comma1(p.value)}</b> ${u}`;});return str;};
+      opt.series=[
+        {name:'전국 전력수요(시간당평균)',type:'bar',yAxisIndex:0,data:s.demand_avg,barWidth:'36%',itemStyle:{color:C.demand,borderRadius:[3,3,0,0]}},
+        ...smpTriad(s.smp_min,s.smp_avg,s.smp_max)
+      ];
+      foot=`계절 정의: 봄3–5 / 여름6–8(하계피크) / 가을9–11 / 겨울12–2(동계피크). SMP는 <b>최고/평균/최저</b>(우축). 기준연도 <b>${s.basis}</b>(완전 연도). 수요는 시간당 평균이라 월 일수 영향이 없습니다.`;
+    } else { // 요일별 + 평일/휴일
+      const w=dq.weekday;
+      opt=baseAxes('시간당 평균 전력수요 (MWh/h)');
+      opt.yAxis[0].axisLabel.formatter=v=>comma(v);
+      opt.xAxis.data=w.labels;
+      opt.tooltip.formatter=ps=>{let str=`<b>${ps[0].axisValue}요일</b>`;
+        ps.forEach(p=>{const u=p.seriesName.includes('SMP')?'원/kWh':'MWh/h';
+          str+=`<br>${p.marker}${p.seriesName}: <b>${comma1(p.value)}</b> ${u}`;});return str;};
+      opt.series=[
+        {name:'전국 전력수요(시간당평균)',type:'bar',yAxisIndex:0,data:w.demand_avg,barWidth:'46%',itemStyle:{color:C.demand,borderRadius:[3,3,0,0]}},
+        ...smpTriad(w.smp_min,w.smp_avg,w.smp_max)
+      ];
+      foot=`전력수요는 시간당 평균(MWh/h), SMP는 <b>최고/평균/최저</b>(우축). 기준연도 <b>${w.basis}</b>. 토·일은 요일 기준 휴일이며 <b>공휴일은 미반영</b>입니다.`;
+      // 평일/휴일 카드
+      const we=dq.weekend;
+      const mk=(cls,title,o)=>`<div class="wk-card ${cls}"><div class="k">${title}</div>
+        <div class="v">${comma1(o.demand_avg)}<span class="u"> MWh/h</span></div>
+        <div class="d">SMP 평균 ${comma1(o.smp_avg)} 원/kWh</div></div>`;
+      const diff=((we['평일'].demand_avg-we['휴일'].demand_avg)/we['휴일'].demand_avg*100);
+      side.innerHTML=mk('wd','평일(월~금) 평균',we['평일'])+mk('','휴일(토·일) 평균',we['휴일'])+
+        `<div class="foot" style="margin:0">평일 전국 전력수요가 휴일 대비 <b>${comma1(diff)}%</b> 높습니다. ${we.basis}.</div>`;
+    }
+    chD.setOption(opt,true);
+    document.getElementById('footD').innerHTML=foot;
+  }
+  subtabs.forEach(t=>t.onclick=()=>{detailSub=+t.dataset.i;renderDetail();});
+
+  // ================= DECK / REVEAL =================
+  const stepEls=['step-hl','step-a','step-detail'].map(id=>document.getElementById(id));
+  const TOTAL=stepEls.length;
+  let revealed=1;
+  const dotsEl=document.getElementById('dots');
+  const dots=stepEls.map((_,i)=>{const d=document.createElement('div');d.className='dot';d.onclick=()=>jumpTo(i+1);dotsEl.appendChild(d);return d;});
+  const lazy={a:false,d:false};
+  function ensure(i){
+    if(i>=2&&!lazy.a){lazy.a=true;renderA();}
+    if(i>=3&&!lazy.d){lazy.d=true;renderDetail();}
+  }
+  function apply(scroll){
+    stepEls.forEach((el,i)=>el.classList.toggle('show',i<revealed));
+    dots.forEach((d,i)=>{d.classList.toggle('on',i===revealed-1);d.classList.toggle('done',i<revealed-1);});
+    ensure(revealed);
+    // resize charts that became visible
+    setTimeout(()=>{chA&&chA.resize();chD&&chD.resize();},60);
+    if(scroll) setTimeout(()=>stepEls[revealed-1].scrollIntoView({behavior:'smooth',block:'start'}),80);
+  }
+  function jumpTo(n){revealed=Math.max(1,Math.min(TOTAL,n));apply(true);}
+  function next(){
+    if(revealed<TOTAL){revealed++;apply(true);}
+    else if(detailSub<2){detailSub++;renderDetail();stepEls[TOTAL-1].scrollIntoView({behavior:'smooth',block:'start'});}
+  }
+  function prev(){
+    if(revealed===TOTAL&&detailSub>0){detailSub--;renderDetail();}
+    else if(revealed>1){revealed--;apply(true);}
+  }
+  document.addEventListener('keydown',e=>{
+    if(drawer.classList.contains('open')&&e.key==='Escape'){closeD();return;}
+    if(['ArrowRight','ArrowDown','PageDown',' '].includes(e.key)){e.preventDefault();next();}
+    else if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){e.preventDefault();prev();}
+  });
+  window.addEventListener('resize',()=>{chA&&chA.resize();chD&&chD.resize();});
+
+  apply(false);
+})();
+</script>
+</body>
+</html>
